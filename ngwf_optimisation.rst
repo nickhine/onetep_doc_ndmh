@@ -65,8 +65,9 @@ was about six times faster than ``NGWF_LBFGS``. With :ref:`edft` the gain is
 smaller, because the nested EDFT inner loop already stops after a few
 iterations once the NGWFs settle. On a FeSe monolayer it was about 20% faster,
 and on small systems it costs about the same as ``NGWF_LBFGS``. In both cases
-every trial energy is variational and the final kernel is converged to a
-stated threshold.
+trial energies are evaluated on the same functional as the kernel optimiser
+(and are variational with an untruncated kernel), and the final kernel is
+converged to a stated threshold.
 
 All three fast paths work with ``NGWF_LBFGS`` and on most systems make no
 difference to the iteration count. :ref:`fast-ngwf-gradient` is the exception:
@@ -374,20 +375,50 @@ The kernel cannot simply be frozen as a matrix, since its meaning depends on
 the overlap matrix, which changes with the NGWFs. What is held is the part of
 the kernel that the NGWF step should not move.
 
-With LNV (:ref:`exact-lnv`, the default), the auxiliary kernel is idempotent at
-the end of a kernel block, :math:`L = M M^{\dagger}`, and the coefficients
-:math:`M` of the occupied subspace are held. At trial NGWFs with overlap
-:math:`S'` the kernel is the projector
+With LNV (:ref:`exact-lnv`, the default), the auxiliary kernel :math:`L` at the
+end of a kernel block is carried to the overlap :math:`S'` of the trial NGWFs,
+
+.. math::
+   L' = L \left( 1 + \Delta S \, L \right)^{-1} , \qquad \Delta S = S' - S ,
+
+where :math:`S` is the overlap at the start of the step. When :math:`L` is
+idempotent, :math:`L = M M^{\dagger}`, this is exactly
 
 .. math::
    K' = M \left( M^{\dagger} S' M \right)^{-1} M^{\dagger} ,
 
-reached by purifying :math:`L` to convergence in :math:`S'`. :math:`K'` is
-idempotent and holds the right number of electrons, so every trial energy is
-variational. If purification cannot reach it, because an occupancy of
-:math:`LS'` has left :math:`(-\tfrac{1}{2}, \tfrac{3}{2})` or has crossed
-:math:`\tfrac{1}{2}`, the trial is priced as an overshoot and the line search
-shortens the step.
+the kernel of the same occupied states in the new overlap: the coefficients
+:math:`M` of the occupied subspace are held, :math:`K'` is idempotent and holds
+the right number of electrons, and every trial energy is variational.
+
+:math:`L'` needs no idempotency, so the same construction serves a truncated
+kernel (:ref:`kernel-cutoff`), whose :math:`L` can only be approximately
+idempotent. :math:`L'` keeps the occupancies of :math:`L`, equals :math:`L` at
+the start of the step, and is priced as LNV prices any auxiliary kernel, so the
+trial energies are as accurate as LNV itself at that cutoff.
+
+No inverse is formed. :math:`L'` is found by the iteration
+
+.. math::
+   L'_{n+1} = L - \left( L \, \Delta S \right) L'_n , \qquad L'_0 = L ,
+
+with each product truncated to the sparsity pattern of the kernel, until the
+change in :math:`L'` falls below :math:`10^{-12}` of :math:`L`. Each iteration
+costs one sparse matrix product. The error falls by about the size of
+:math:`\Delta S \, L` per iteration, so a typical step needs 5--10 iterations
+and a large one more.
+
+If no trial kernel can be built, because the iteration diverges or has not
+converged after 50 iterations, or because an occupancy of :math:`L'S'` lies
+outside :math:`(-\tfrac{1}{2}, \tfrac{3}{2})` where LNV purification is
+unstable, the trial has no energy. The step is then rejected without fitting a
+retreat to an energy: it is cut to half its length, and the verdict reads
+``KERNEL FAILED``.
+
+With ``devel_code : BLOCK_PURIFY``, :math:`L` is instead purified to
+idempotency in :math:`S'` by repeated McWeeny steps. This reaches the same
+:math:`K'` when :math:`L` is idempotent, but cannot converge for a truncated
+kernel.
 
 With :ref:`edft`, the molecular-orbital coefficients :math:`M` and the
 occupancies :math:`f` are held. At trial NGWFs the orbitals are
@@ -527,6 +558,10 @@ Keywords
    direction, for two step sizes. Each direction costs five extra energy
    evaluations.
 
+-  ``devel_code : BLOCK_PURIFY`` [Developer] Under ``NGWF_LBFGS_BLOCK`` with
+   LNV, build trial kernels by purification to idempotency instead of by
+   transport (`The held kernel`_). Not suitable for a truncated kernel.
+
 -  ``devel_code : NGWF_SIGNDIAG`` [Developer] Print the signed value of
    :math:`\langle g, g \rangle` at each inner iteration.
 
@@ -588,8 +623,11 @@ kernel block, and adds the fixed-kernel energy at which the step was judged:
    Fixed-kernel energy         =      -6.16305239433329
 
 A rejected step is followed by a further verdict block for each retry along
-the same direction. A direction abandoned after three retries is reported
-above the next block as ``NGWF-BLOCK: step still rejected after  3 retreats;
+the same direction. A step whose trial kernel could not be built has the
+outcome ``KERNEL FAILED`` and no energy lines, and the reason is printed above
+the block, for example ``NGWF-BLOCK: kernel transport failed ( 50 iterations,
+RMS occupancy error 1.017E-07)``. A direction abandoned after three retries is
+reported above the next block as ``NGWF-BLOCK: step still rejected after  3 retreats;
 NGWFs restored.``
 
 The diagnostic block
