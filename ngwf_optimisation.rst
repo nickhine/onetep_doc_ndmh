@@ -482,8 +482,9 @@ Restrictions
 - The k-point method is PW (or the calculation is at :math:`\Gamma` only), and
   embedding is not used.
 - The kernel optimiser is LNV with ``exact_lnv`` on, or EDFT. Mermin, kernel
-  DIIS, conduction calculations, cDFT, DFT+:math:`\nu`, DFT+U and EDA are not
-  supported.
+  DIIS, conduction calculations, cDFT, DFT+:math:`\nu` and EDA are not
+  supported. DFT+U is supported, except with on-the-fly projectors
+  (``hubbardscf_on_the_fly``).
 - With EDFT: FOE is off, the ensemble is canonical (not
   ``edft_grand_canonical``), ``edft_spin_fix`` is not positive (the default,
   holding the spin throughout, is fine), ``edft_update_scheme`` is
