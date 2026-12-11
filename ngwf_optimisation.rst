@@ -375,12 +375,12 @@ the overlap matrix, which changes with the NGWFs. What is held is the part of
 the kernel that the NGWF step should not move.
 
 With LNV (:ref:`exact-lnv`, the default), the auxiliary kernel is idempotent at
-the end of a kernel block, :math:`L = C C^{\dagger}`, and the coefficients
-:math:`C` of the occupied subspace are held. At trial NGWFs with overlap
+the end of a kernel block, :math:`L = M M^{\dagger}`, and the coefficients
+:math:`M` of the occupied subspace are held. At trial NGWFs with overlap
 :math:`S'` the kernel is the projector
 
 .. math::
-   K' = C \left( C^{\dagger} S' C \right)^{-1} C^{\dagger} ,
+   K' = M \left( M^{\dagger} S' M \right)^{-1} M^{\dagger} ,
 
 reached by purifying :math:`L` to convergence in :math:`S'`. :math:`K'` is
 idempotent and holds the right number of electrons, so every trial energy is
